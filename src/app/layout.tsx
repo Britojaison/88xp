@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import PwaInstaller from "@/components/PwaInstaller";
-import FallingLeavesEffect from "@/components/FallingLeavesEffect";
+import FallingSnowEffect from "@/components/FallingSnowEffect";
 
 export const viewport: Viewport = {
   themeColor: "#000509",
@@ -37,7 +37,7 @@ export default function RootLayout({
     <html lang="en">
       <body className="font-manrope antialiased" suppressHydrationWarning>
         <PwaInstaller />
-        <FallingLeavesEffect />
+        <FallingSnowEffect />
         {children}
       </body>
     </html>
