@@ -200,8 +200,9 @@ export default function SnowAccumulation() {
     let lastPointerY: number | null = null;
 
     const resizeCanvas = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
+      const canvasRect = canvas.getBoundingClientRect();
+      width = canvasRect.width || document.documentElement.clientWidth || window.innerWidth;
+      height = canvasRect.height || document.documentElement.clientHeight || window.innerHeight;
       dpr = window.devicePixelRatio || 1;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
@@ -315,6 +316,18 @@ export default function SnowAccumulation() {
     };
 
     const updateCardPositions = () => {
+      const canvasRect = canvas.getBoundingClientRect();
+      const currentDpr = window.devicePixelRatio || 1;
+      const cw = canvasRect.width || document.documentElement.clientWidth || window.innerWidth;
+      const ch = canvasRect.height || document.documentElement.clientHeight || window.innerHeight;
+
+      if (Math.abs(cw - width) > 0.5 || Math.abs(ch - height) > 0.5 || currentDpr !== dpr) {
+        resizeCanvas();
+        scanSurfaces();
+        return;
+      }
+
+      let needsRescan = false;
       for (const s of surfaces) {
         if (!s.el) {
           s.y = height;
@@ -322,8 +335,15 @@ export default function SnowAccumulation() {
           continue;
         }
         const rect = s.el.getBoundingClientRect();
-        s.x = rect.left;
-        s.y = rect.top;
+        s.x = rect.left - canvasRect.left;
+        s.y = rect.top - canvasRect.top;
+        if (Math.abs(rect.width - s.width) > 2) {
+          needsRescan = true;
+        }
+      }
+
+      if (needsRescan) {
+        scanSurfaces();
       }
     };
 
@@ -678,6 +698,14 @@ export default function SnowAccumulation() {
       subtree: true,
     });
 
+    const canvasResizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            handleResize();
+          })
+        : null;
+    canvasResizeObserver?.observe(canvas);
+
     window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('resize', handleResize);
@@ -689,6 +717,7 @@ export default function SnowAccumulation() {
       if (rescanTimer) clearTimeout(rescanTimer);
       cancelAnimationFrame(rafId);
       observer.disconnect();
+      canvasResizeObserver?.disconnect();
       window.removeEventListener('scroll', handleScroll, true);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('resize', handleResize);
