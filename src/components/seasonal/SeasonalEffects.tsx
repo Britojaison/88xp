@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import {
   getActiveSeasonalTheme,
   SEASONAL_STORAGE_KEY,
+  SEASONAL_CHANGE_EVENT,
   type SeasonalTheme,
 } from '@/lib/seasonal-theme';
 
@@ -17,21 +18,39 @@ export default function SeasonalEffects() {
   const [theme, setTheme] = useState<SeasonalTheme>('none');
 
   useEffect(() => {
-    const active = getActiveSeasonalTheme();
-    if (active === 'none') return;
+    const syncTheme = () => {
+      const active = getActiveSeasonalTheme();
+      if (active === 'none') {
+        setTheme('none');
+        return;
+      }
 
-    // Respect user opt-out via localStorage if set
-    try {
-      if (localStorage.getItem(SEASONAL_STORAGE_KEY) === 'off') return;
-    } catch {
-      // Ignore storage access errors in restricted contexts
-    }
+      try {
+        if (localStorage.getItem(SEASONAL_STORAGE_KEY) === 'off') {
+          setTheme('none');
+          return;
+        }
+      } catch {
+        // Ignore storage access errors in restricted contexts
+      }
 
-    // Respect OS-level reduced motion preference
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) return;
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reducedMotion) {
+        setTheme('none');
+        return;
+      }
 
-    setTheme(active);
+      setTheme(active);
+    };
+
+    syncTheme();
+
+    window.addEventListener(SEASONAL_CHANGE_EVENT, syncTheme);
+    window.addEventListener('storage', syncTheme);
+    return () => {
+      window.removeEventListener(SEASONAL_CHANGE_EVENT, syncTheme);
+      window.removeEventListener('storage', syncTheme);
+    };
   }, []);
 
   if (theme === 'snow') {

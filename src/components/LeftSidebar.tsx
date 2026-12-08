@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { Shield } from 'lucide-react';
+import SeasonalToggleButton from './seasonal/SeasonalToggleButton';
 
 interface LeftSidebarProps {
   userRank: number | null;
@@ -55,6 +56,7 @@ export default function LeftSidebar({ userRank, userName, userAvatar }: LeftSide
         </div>
 
         <div className="flex items-center gap-2">
+          <SeasonalToggleButton className="w-8 h-8" />
           <Link
             href="/profile"
             prefetch={true}
@@ -73,7 +75,7 @@ export default function LeftSidebar({ userRank, userName, userAvatar }: LeftSide
       </header>
 
       {/* Mobile Bottom Navigation Bar (< md) */}
-      <nav 
+      <nav
         aria-label="Mobile Navigation"
         className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#141415]/95 backdrop-blur-xl border-t border-white/10 px-2 py-1.5 flex items-center justify-around"
         style={{ paddingBottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
@@ -102,14 +104,12 @@ export default function LeftSidebar({ userRank, userName, userAvatar }: LeftSide
               key={item.name}
               href={item.href}
               prefetch={true}
-              className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all ${
-                active ? 'text-white' : 'text-gray-400 hover:text-white'
-              }`}
+              className={`flex flex-col items-center justify-center py-1 px-2 rounded-xl transition-all ${active ? 'text-white' : 'text-gray-400 hover:text-white'
+                }`}
               title={item.name}
             >
-              <div className={`w-8 h-8 flex items-center justify-center rounded-full transition-all ${
-                active ? 'bg-white shadow-md shadow-white/20' : 'bg-transparent'
-              }`}>
+              <div className={`w-8 h-8 flex items-center justify-center rounded-full transition-all ${active ? 'bg-white shadow-md shadow-white/20' : 'bg-transparent'
+                }`}>
                 {item.lucideIcon ? (
                   <item.lucideIcon className={`w-4 h-4 ${active ? 'text-black' : 'text-white'}`} strokeWidth={2} />
                 ) : (
@@ -140,15 +140,14 @@ export default function LeftSidebar({ userRank, userName, userAvatar }: LeftSide
           <nav className="bg-[#1E1E1E] rounded-[20px] sm:rounded-[24px] lg:rounded-[28px] flex flex-col items-center py-3 sm:py-4 lg:py-5 px-2 sm:px-3 lg:px-4 gap-3 sm:gap-4 lg:gap-5">
             {filteredNavItems.map((item) => {
               const active = isActive(item.href);
-              
+
               if (item.isLogout) {
                 return (
                   <button
                     key={item.name}
                     onClick={() => setShowLogoutModal(true)}
-                    className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 xl:w-12 xl:h-12 flex items-center justify-center rounded-full transition-all duration-200 ${
-                      showLogoutModal ? 'bg-white' : 'hover:bg-white/10'
-                    }`}
+                    className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 xl:w-12 xl:h-12 flex items-center justify-center rounded-full transition-all duration-200 ${showLogoutModal ? 'bg-white' : 'hover:bg-white/10'
+                      }`}
                     title={item.name}
                   >
                     <img src={showLogoutModal ? item.activeIcon : item.icon} alt={item.name} className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 object-contain" />
@@ -161,19 +160,18 @@ export default function LeftSidebar({ userRank, userName, userAvatar }: LeftSide
                   key={item.name}
                   href={item.href}
                   prefetch={true}
-                  className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 xl:w-12 xl:h-12 flex items-center justify-center rounded-full transition-all duration-200 relative ${
-                    active 
-                      ? 'bg-white' 
+                  className={`w-8 h-8 sm:w-10 sm:h-10 lg:w-11 lg:h-11 xl:w-12 xl:h-12 flex items-center justify-center rounded-full transition-all duration-200 relative ${active
+                      ? 'bg-white'
                       : 'hover:bg-white/10'
-                  }`}
+                    }`}
                   title={item.name}
                 >
                   {item.lucideIcon ? (
                     <item.lucideIcon className={`w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 ${active ? 'text-black' : 'text-white'}`} strokeWidth={1.5} />
                   ) : (
-                    <img 
-                      src={active ? item.activeIcon : item.icon} 
-                      alt={item.name} 
+                    <img
+                      src={active ? item.activeIcon : item.icon}
+                      alt={item.name}
                       className="w-4 h-4 sm:w-5 sm:h-5 lg:w-6 lg:h-6 xl:w-7 xl:h-7 object-contain"
                     />
                   )}
@@ -183,8 +181,9 @@ export default function LeftSidebar({ userRank, userName, userAvatar }: LeftSide
           </nav>
         </div>
 
-        {/* User Avatar at bottom */}
-        <div className="pb-4 sm:pb-5 lg:pb-6">
+        {/* Seasonal Theme Toggle + User Avatar at bottom */}
+        <div className="pb-4 sm:pb-5 lg:pb-6 flex flex-col items-center gap-3">
+          <SeasonalToggleButton className="w-8 h-8 sm:w-9 sm:h-9 lg:w-10 lg:h-10" />
           <Link
             href="/profile"
             prefetch={true}
