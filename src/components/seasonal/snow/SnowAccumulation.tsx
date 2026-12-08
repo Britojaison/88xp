@@ -27,6 +27,16 @@ interface SettlingFlake {
   swaySpeed: number;
 }
 
+interface BrushedParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+}
+
 const SAMPLE_STEP = 6; // px per heightmap sample
 
 function hashString(str: string): number {
@@ -185,6 +195,9 @@ export default function SnowAccumulation() {
     let bottomSurface: Surface | null = null;
     let surfaces: Surface[] = [];
     let flakes: SettlingFlake[] = [];
+    const brushedParticles: BrushedParticle[] = [];
+    let lastPointerX: number | null = null;
+    let lastPointerY: number | null = null;
 
     const resizeCanvas = () => {
       width = window.innerWidth;
@@ -510,6 +523,29 @@ export default function SnowAccumulation() {
           ctx.fillStyle = `rgba(255, 255, 255, ${f.opacity})`;
           ctx.fill();
         }
+
+        // Draw & update brushed snow puff particles
+        for (let i = brushedParticles.length - 1; i >= 0; i--) {
+          const p = brushedParticles[i];
+          if (advanceFlakes) {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vx *= 0.96;
+            p.vy += 0.065; // gentle gravity
+            p.life += 1;
+          }
+
+          if (p.life >= p.maxLife) {
+            brushedParticles.splice(i, 1);
+            continue;
+          }
+
+          const alpha = (1 - p.life / p.maxLife) * 0.9;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.radius * (1 - (p.life / p.maxLife) * 0.35), 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(240, 248, 255, ${alpha})`;
+          ctx.fill();
+        }
       }
     };
 
@@ -533,6 +569,72 @@ export default function SnowAccumulation() {
           if (prefersReducedMotion) renderFrame();
         }
       }, delay);
+    };
+
+    const brushSnowAt = (px: number, py: number, vx: number, vy: number) => {
+      const speed = Math.hypot(vx, vy);
+      if (speed < 0.5) return;
+
+      const brushStrength = Math.min(1, 0.35 + Math.abs(vx) * 0.045 + speed * 0.02);
+      const spreadBins = 4; // ~24px radius
+
+      for (const s of surfaces) {
+        if (s.el && (s.y < 6 || s.y > height - 4)) continue;
+        if (px < s.x - 14 || px > s.x + s.width + 14) continue;
+
+        const localX = Math.max(0, Math.min(s.width, px - s.x));
+        const baseY = getSurfaceBaseY(s, localX);
+
+        // Hit zone: hovering over the snow ridge / top border of the card or bottom drift
+        if (py < baseY - s.maxHeight - 16 || py > baseY + 14) continue;
+
+        const centerIdx = Math.round(localX / SAMPLE_STEP);
+        let removedTotal = 0;
+
+        for (let offset = -spreadBins; offset <= spreadBins; offset++) {
+          const idx = centerIdx + offset;
+          if (idx < 0 || idx >= s.heights.length) continue;
+
+          const current = s.heights[idx];
+          if (current <= 0.05) continue;
+
+          const falloff = Math.exp(-(offset * offset) / 5.0);
+          const wipe = Math.min(current, current * brushStrength * falloff * 0.85 + 0.6 * falloff);
+          s.heights[idx] = Math.max(0, current - wipe);
+          removedTotal += wipe;
+        }
+
+        // Spawn natural snow puff particles scattering in the swipe direction
+        if (removedTotal > 0.6 && brushedParticles.length < 150) {
+          const puffCount = Math.min(6, Math.max(2, Math.round(removedTotal * 0.45)));
+          const dirX = Math.max(-5, Math.min(5, vx * 0.22));
+          const dirY = Math.max(-3.2, Math.min(0.5, vy * 0.12 - 0.8));
+
+          for (let p = 0; p < puffCount; p++) {
+            brushedParticles.push({
+              x: px + (Math.random() - 0.5) * 18,
+              y: baseY - Math.random() * Math.min(8, s.maxHeight),
+              vx: dirX + (Math.random() - 0.5) * 2.2,
+              vy: dirY - Math.random() * 1.4,
+              radius: 1.1 + Math.random() * 2.0,
+              life: 0,
+              maxLife: 24 + Math.random() * 22,
+            });
+          }
+        }
+      }
+    };
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const px = e.clientX;
+      const py = e.clientY;
+      if (lastPointerX !== null && lastPointerY !== null) {
+        const vx = px - lastPointerX;
+        const vy = py - lastPointerY;
+        brushSnowAt(px, py, vx, vy);
+      }
+      lastPointerX = px;
+      lastPointerY = py;
     };
 
     const handleScroll = () => {
@@ -577,6 +679,7 @@ export default function SnowAccumulation() {
     });
 
     window.addEventListener('scroll', handleScroll, { capture: true, passive: true });
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
     window.addEventListener('resize', handleResize);
     reducedMotionQuery.addEventListener('change', handleMotionChange);
 
@@ -587,6 +690,7 @@ export default function SnowAccumulation() {
       cancelAnimationFrame(rafId);
       observer.disconnect();
       window.removeEventListener('scroll', handleScroll, true);
+      window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('resize', handleResize);
       reducedMotionQuery.removeEventListener('change', handleMotionChange);
     };
