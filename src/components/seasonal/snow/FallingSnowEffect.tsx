@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Snowfall, type SnowfallProps } from 'falling-snow/react';
 import SnowAccumulation from './SnowAccumulation';
+import Snowman from './Snowman';
 
 export default function FallingSnowEffect(props: SnowfallProps) {
   const [mounted, setMounted] = useState(false);
@@ -16,6 +17,7 @@ export default function FallingSnowEffect(props: SnowfallProps) {
   return (
     <>
       <SnowAccumulation />
+      <Snowman />
       <Snowfall
         fullScreen
         flake="classic"
