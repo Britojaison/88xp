@@ -1,10 +1,59 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
+import { SNOWMAN_HIT_EVENT } from '@/lib/seasonal-theme';
+
+type SnowmanPhase = 'idle' | 'thrown' | 'hidden' | 'respawning';
+
 export default function Snowman() {
+  const [phase, setPhase] = useState<SnowmanPhase>('idle');
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    const clearTimers = () => {
+      timersRef.current.forEach(clearTimeout);
+      timersRef.current = [];
+    };
+
+    const handleHit = () => {
+      clearTimers();
+      setPhase('thrown');
+
+      const t1 = setTimeout(() => {
+        setPhase('hidden');
+      }, 900);
+
+      const t2 = setTimeout(() => {
+        setPhase('respawning');
+      }, 3100);
+
+      const t3 = setTimeout(() => {
+        setPhase('idle');
+      }, 3700);
+
+      timersRef.current.push(t1, t2, t3);
+    };
+
+    window.addEventListener(SNOWMAN_HIT_EVENT, handleHit);
+    return () => {
+      clearTimers();
+      window.removeEventListener(SNOWMAN_HIT_EVENT, handleHit);
+    };
+  }, []);
+
+  if (phase === 'hidden') return null;
+
+  const phaseClass =
+    phase === 'thrown'
+      ? 'snowman-thrown'
+      : phase === 'respawning'
+        ? 'snowman-respawn'
+        : '';
+
   return (
     <div
       aria-hidden="true"
-      className="fixed bottom-14 md:bottom-0 right-1 sm:right-4 w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 lg:w-40 lg:h-40 pointer-events-none select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)]"
+      className={`fixed bottom-14 md:bottom-0 right-1 sm:right-4 w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 lg:w-40 lg:h-40 pointer-events-none select-none drop-shadow-[0_6px_14px_rgba(0,0,0,0.45)] ${phaseClass}`}
       style={{ zIndex: 9998 }}
     >
       <style>{`
@@ -27,6 +76,44 @@ export default function Snowman() {
           0%, 92%, 96%, 100% { transform: scaleY(1); }
           94% { transform: scaleY(0.1); }
         }
+        @keyframes snowman-launch {
+          0% {
+            transform: translate(0, 0) rotate(0deg) scale(1);
+            opacity: 1;
+          }
+          25% {
+            transform: translate(70px, -170px) rotate(160deg) scale(1.02);
+            opacity: 1;
+          }
+          100% {
+            transform: translate(260px, -440px) rotate(540deg) scale(0.35);
+            opacity: 0;
+          }
+        }
+        @keyframes snowman-pop-in {
+          0% {
+            transform: translateY(44px) scale(0.35);
+            opacity: 0;
+          }
+          65% {
+            transform: translateY(-10px) scale(1.07);
+            opacity: 1;
+          }
+          85% {
+            transform: translateY(3px) scale(0.97);
+            opacity: 1;
+          }
+          100% {
+            transform: translateY(0) scale(1);
+            opacity: 1;
+          }
+        }
+        .snowman-thrown {
+          animation: snowman-launch 0.88s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .snowman-respawn {
+          animation: snowman-pop-in 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
         .snowman-body-sway {
           transform-origin: 510px 920px;
           animation: snowman-sway 4.8s ease-in-out infinite;
@@ -47,7 +134,9 @@ export default function Snowman() {
           .snowman-body-sway,
           .snowman-right-arm,
           .snowman-scarf-tail,
-          .snowman-eyes {
+          .snowman-eyes,
+          .snowman-thrown,
+          .snowman-respawn {
             animation: none;
           }
         }

@@ -2,6 +2,7 @@ export type SeasonalTheme = 'snow' | 'none';
 
 export const SEASONAL_STORAGE_KEY = '88xp-seasonal-effects';
 export const SEASONAL_CHANGE_EVENT = '88xp-seasonal-change';
+export const SNOWMAN_HIT_EVENT = '88xp-snowman-hit';
 
 interface SeasonalWindow {
   theme: Exclude<SeasonalTheme, 'none'>;

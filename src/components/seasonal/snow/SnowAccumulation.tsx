@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { playSound, type SoundPlayback } from '@/lib/sound-engine';
 import { dwarfHornSound } from '@/lib/dwarf-horn';
+import { SNOWMAN_HIT_EVENT } from '@/lib/seasonal-theme';
 
 interface Surface {
   id: string;
@@ -174,16 +175,17 @@ function isCardElement(el: Element): boolean {
 export default function SnowAccumulation() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isPlowing, setIsPlowing] = useState(false);
-  const plowRef = useRef<{ active: boolean; x: number; tick: number }>({
+  const plowRef = useRef<{ active: boolean; x: number; tick: number; hitSnowman: boolean }>({
     active: false,
     x: 0,
     tick: 0,
+    hitSnowman: false,
   });
   const soundRef = useRef<SoundPlayback | null>(null);
 
   const handleStartPlow = () => {
     if (plowRef.current.active) return;
-    plowRef.current = { active: true, x: 10, tick: 0 };
+    plowRef.current = { active: true, x: 10, tick: 0, hitSnowman: false };
     setIsPlowing(true);
     playSound(dwarfHornSound.dataUri, { volume: 0.65 })
       .then((playback) => {
@@ -604,6 +606,25 @@ export default function SnowAccumulation() {
 
             if (bottomSurface) {
               const bladeX = plowRef.current.x + plowW * 0.93;
+
+              // Detect impact with the snowman sitting on the bottom right
+              const snowmanHitX = width - (width >= 1024 ? 135 : width >= 768 ? 115 : 80);
+              if (!plowRef.current.hitSnowman && bladeX >= snowmanHitX) {
+                plowRef.current.hitSnowman = true;
+                window.dispatchEvent(new Event(SNOWMAN_HIT_EVENT));
+                for (let k = 0; k < 18 && brushedParticles.length < 200; k++) {
+                  brushedParticles.push({
+                    x: snowmanHitX + (Math.random() - 0.5) * 24,
+                    y: height - 20 - Math.random() * 40,
+                    vx: 1.5 + Math.random() * 4.5,
+                    vy: -2.0 - Math.random() * 4.0,
+                    radius: 1.8 + Math.random() * 2.8,
+                    life: 0,
+                    maxLife: 32 + Math.random() * 20,
+                  });
+                }
+              }
+
               const startIdx = Math.max(0, Math.floor((bladeX - 24) / SAMPLE_STEP));
               const endIdx = Math.min(
                 bottomSurface.heights.length - 1,
