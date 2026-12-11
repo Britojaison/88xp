@@ -37,6 +37,13 @@ export default function ProfilePointsSection({ employeeId }: Props) {
   }, [employeeId, month, year]);
 
   const fetchProjects = async () => {
+    if (!employeeId) {
+      setProjects([]);
+      setTotalPoints(0);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     
     const startDate = new Date(year, month - 1, 1).toISOString();

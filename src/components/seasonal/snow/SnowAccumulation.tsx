@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { playSound, type SoundPlayback } from '@/lib/sound-engine';
+import { dwarfHornSound } from '@/lib/dwarf-horn';
 
 interface Surface {
   id: string;
@@ -171,6 +173,26 @@ function isCardElement(el: Element): boolean {
 
 export default function SnowAccumulation() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [isPlowing, setIsPlowing] = useState(false);
+  const plowRef = useRef<{ active: boolean; x: number; tick: number }>({
+    active: false,
+    x: 0,
+    tick: 0,
+  });
+  const soundRef = useRef<SoundPlayback | null>(null);
+
+  const handleStartPlow = () => {
+    if (plowRef.current.active) return;
+    plowRef.current = { active: true, x: 10, tick: 0 };
+    setIsPlowing(true);
+    playSound(dwarfHornSound.dataUri, { volume: 0.65 })
+      .then((playback) => {
+        soundRef.current = playback;
+      })
+      .catch(() => {
+        // Ignore audio playback errors
+      });
+  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -198,6 +220,9 @@ export default function SnowAccumulation() {
     const brushedParticles: BrushedParticle[] = [];
     let lastPointerX: number | null = null;
     let lastPointerY: number | null = null;
+
+    const plowImg = new Image();
+    plowImg.src = '/seasonal/bulldozer.svg';
 
     const resizeCanvas = () => {
       const canvasRect = canvas.getBoundingClientRect();
@@ -566,6 +591,73 @@ export default function SnowAccumulation() {
           ctx.fillStyle = `rgba(240, 248, 255, ${alpha})`;
           ctx.fill();
         }
+
+        // Snowplow bulldozer driving across the bottom to clear snow
+        if (plowRef.current.active) {
+          const plowW = width < 768 ? 82 : 108;
+          const plowH = Math.round(plowW * (355 / 564));
+          const speed = width < 768 ? 3.2 : 4.6;
+
+          if (advanceFlakes) {
+            plowRef.current.x += speed;
+            plowRef.current.tick += 1;
+
+            if (bottomSurface) {
+              const bladeX = plowRef.current.x + plowW * 0.93;
+              const startIdx = Math.max(0, Math.floor((bladeX - 24) / SAMPLE_STEP));
+              const endIdx = Math.min(
+                bottomSurface.heights.length - 1,
+                Math.ceil((bladeX + 8) / SAMPLE_STEP)
+              );
+
+              let cleared = 0;
+              for (let idx = startIdx; idx <= endIdx; idx++) {
+                const cur = bottomSurface.heights[idx];
+                if (cur > 0.1) {
+                  cleared += cur;
+                  bottomSurface.heights[idx] = 0;
+                }
+              }
+
+              // Kick up snow spray ahead of the blade
+              if (cleared > 0.5 && brushedParticles.length < 180) {
+                const sprayCount = Math.min(8, Math.max(2, Math.round(cleared * 0.25)));
+                for (let k = 0; k < sprayCount; k++) {
+                  brushedParticles.push({
+                    x: bladeX + Math.random() * 10,
+                    y: height - 4 - Math.random() * 14,
+                    vx: 1.6 + Math.random() * 3.4,
+                    vy: -1.0 - Math.random() * 2.4,
+                    radius: 1.3 + Math.random() * 2.2,
+                    life: 0,
+                    maxLife: 24 + Math.random() * 20,
+                  });
+                }
+              }
+            }
+          }
+
+          if (plowImg.complete && plowImg.naturalWidth > 0) {
+            const rumble = Math.sin(plowRef.current.tick * 0.45) * 1.1;
+            ctx.save();
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+            ctx.shadowBlur = 10;
+            ctx.shadowOffsetY = 3;
+            ctx.drawImage(
+              plowImg,
+              plowRef.current.x,
+              height - plowH + rumble,
+              plowW,
+              plowH
+            );
+            ctx.restore();
+          }
+
+          if (plowRef.current.x > width + 24) {
+            plowRef.current.active = false;
+            setIsPlowing(false);
+          }
+        }
       }
     };
 
@@ -713,6 +805,7 @@ export default function SnowAccumulation() {
 
     return () => {
       destroyed = true;
+      soundRef.current?.stop();
       clearTimeout(initTimer);
       if (rescanTimer) clearTimeout(rescanTimer);
       cancelAnimationFrame(rafId);
@@ -726,18 +819,37 @@ export default function SnowAccumulation() {
   }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="fixed inset-0 w-full h-full pointer-events-none"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-        zIndex: 9998,
-      }}
-    />
+    <>
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className="fixed inset-0 w-full h-full pointer-events-none"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          width: '100%',
+          height: '100%',
+          pointerEvents: 'none',
+          zIndex: 9998,
+        }}
+      />
+      {!isPlowing && (
+        <button
+          type="button"
+          onClick={handleStartPlow}
+          title="Clear bottom snow"
+          aria-label="Clear bottom snow"
+          className="fixed bottom-14 md:bottom-0 left-2 sm:left-4 w-20 sm:w-24 md:w-[108px] cursor-pointer hover:scale-105 active:scale-95 transition-all duration-200 select-none drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)] focus:outline-none"
+          style={{ zIndex: 9998 }}
+        >
+          <img
+            src="/seasonal/bulldozer.svg"
+            alt="Snowplow"
+            draggable={false}
+            className="w-full h-auto block"
+          />
+        </button>
+      )}
+    </>
   );
 }
