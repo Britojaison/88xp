@@ -506,6 +506,7 @@ function TeamReportModal({
   const [selectedMonth, setSelectedMonth] = useState(defaultMonth);
   const [selectedYear, setSelectedYear] = useState(defaultYear);
   const [loading, setLoading] = useState(true);
+  const [reportError, setReportError] = useState('');
   const [reportData, setReportData] = useState<any[]>([]);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const supabase = createClient();
@@ -525,6 +526,7 @@ function TeamReportModal({
 
   const fetchTeamReport = async () => {
     setLoading(true);
+    setReportError('');
 
     // Fetch all non-admin employees (both active and deleted)
     const { data: allDbEmployees, error: empDbError } = await supabase
@@ -538,30 +540,79 @@ function TeamReportModal({
       return;
     }
 
-    const dataPromises = (allDbEmployees || []).map(async (emp: any) => {
-      // 1. Fetch Target Points
-      const { data: targetData } = await supabase
-        .rpc('get_or_create_monthly_target', {
-          p_employee_id: emp.id,
+    const employees = (allDbEmployees || []) as Array<{
+      id: string;
+      name: string;
+      email: string;
+      rank: number | null;
+      is_deleted: boolean;
+    }>;
+    const employeeIds = employees.map((emp: any) => emp.id);
+    let targetsByEmployee = new Map<string, number>();
+    let scoresByEmployee = new Map<string, number>();
+    let loadError = '';
+
+    if (employeeIds.length > 0) {
+      const [targetResult, scoreResult] = await Promise.all([
+        supabase.rpc('get_or_create_monthly_targets_bulk', {
+          p_employee_ids: employeeIds,
           p_month: selectedMonth,
           p_year: selectedYear,
-        })
-        .single();
+        }),
+        supabase
+          .from('monthly_scores')
+          .select('employee_id, total_points')
+          .in('employee_id', employeeIds)
+          .eq('month', selectedMonth)
+          .eq('year', selectedYear),
+      ]);
 
-      // 2. Fetch Earned Points
-      const { data: scoreData } = await supabase
-        .from('monthly_scores')
-        .select('total_points')
-        .eq('employee_id', emp.id)
-        .eq('month', selectedMonth)
-        .eq('year', selectedYear)
-        .single();
+      if (targetResult.error) {
+        console.error('Error fetching monthly targets for team report:', targetResult.error);
+        loadError = 'Could not load team targets. Please try again.';
+        setReportError('Could not load team targets. Please try again.');
+      } else {
+        targetsByEmployee = new Map(
+          (targetResult.data || []).map((target: any) => [
+            target.employee_id,
+            Number(target.target_points),
+          ])
+        );
+      }
 
-      const tPoints = targetData && typeof targetData === 'object' && 'target_points' in targetData 
-          ? Number((targetData as any).target_points) 
-          : Number(targetData) || 100;
+      if (scoreResult.error) {
+        console.error('Error fetching monthly scores for team report:', scoreResult.error);
+        loadError = 'Could not load team scores. Please try again.';
+        setReportError('Could not load team scores. Please try again.');
+      } else {
+        scoresByEmployee = new Map(
+          (scoreResult.data || []).map((score: any) => [
+            score.employee_id,
+            Number(score.total_points),
+          ])
+        );
+      }
+    }
 
-      const earned = scoreData?.total_points ?? 0;
+    if (loadError) {
+      setReportData([]);
+      setLoading(false);
+      return;
+    }
+
+    const results: Array<{
+      id: string;
+      name: string;
+      email: string;
+      rank: number | null;
+      is_deleted: boolean;
+      targetPoints: number;
+      earnedPoints: number;
+      percentage: number;
+      category: number;
+    }> = employees.map((emp) => {
+      const tPoints = targetsByEmployee.get(emp.id) ?? 100;
+      const earned = scoresByEmployee.get(emp.id) ?? 0;
 
       const percentage = tPoints > 0 ? (earned / tPoints) * 100 : 0;
       let category = 3; // underachiever
@@ -576,8 +627,6 @@ function TeamReportModal({
         category
       };
     });
-
-    const results = await Promise.all(dataPromises);
     
     // Filter out deleted employees based on their deletion date
     const filteredResults = results.filter((data) => {
@@ -859,6 +908,10 @@ function TeamReportModal({
         {loading ? (
           <div className="flex items-center justify-center flex-1 min-h-[200px]">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
+          </div>
+        ) : reportError ? (
+          <div className="flex items-center justify-center flex-1 min-h-[200px] text-red-300">
+            {reportError}
           </div>
         ) : (
           <div className="overflow-x-auto flex-1 custom-scrollbar">

@@ -19,6 +19,7 @@ interface TargetEntry {
 }
 
 interface TargetData {
+  employee_id: string;
   target_points: number;
 }
 
@@ -47,6 +48,7 @@ export default function TargetsPage() {
   }, []);
 
   const checkAccessAndFetchData = async () => {
+    setError('');
     const { data: { user } } = await supabase.auth.getUser();
     if (!user?.email) {
       router.push('/login');
@@ -81,27 +83,42 @@ export default function TargetsPage() {
       return;
     }
 
-    // For each employee, get or create their target for current month
-    const targetPromises = employees.map(async (emp: any) => {
-      const { data: targetData } = await supabase
-        .rpc('get_or_create_monthly_target', {
-          p_employee_id: emp.id,
+    // Fetch or create all targets in one database call.
+    let targetsByEmployee = new Map<string, number>();
+    if (employees.length > 0) {
+      const { data: targetData, error: targetError } = await supabase.rpc(
+        'get_or_create_monthly_targets_bulk',
+        {
+          p_employee_ids: employees.map((emp: any) => emp.id),
           p_month: currentMonth,
           p_year: currentYear,
-        })
-        .single();
+        }
+      );
 
-      const target = targetData as TargetData | null;
+      if (targetError) {
+        console.error('Error fetching monthly targets:', targetError);
+        setError('Could not load monthly targets. Please refresh and try again.');
+        setLoading(false);
+        return;
+      } else {
+        targetsByEmployee = new Map(
+          ((targetData || []) as TargetData[]).map((target) => [
+            target.employee_id,
+            Number(target.target_points),
+          ])
+        );
+      }
+    }
 
+    const allTargets = employees.map((emp: any) => {
+      const target = targetsByEmployee.get(emp.id) ?? 100;
       return {
         employee_id: emp.id,
         employee_name: emp.name,
-        target_points: target?.target_points ?? 100,
-        original_target: target?.target_points ?? 100,
+        target_points: target,
+        original_target: target,
       };
     });
-
-    const allTargets = await Promise.all(targetPromises);
     setTargets(allTargets);
     setLoading(false);
   };
@@ -122,32 +139,24 @@ export default function TargetsPage() {
     setError('');
 
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      const { data: currentEmployee } = await supabase
-        .from('employees')
-        .select('id')
-        .ilike('email', user?.email || '')
-        .single();
-
       // Update only changed targets
       const changedTargets = targets.filter(t => t.target_points !== t.original_target);
 
-      for (const target of changedTargets) {
-        const { error: updateError } = await supabase
-          .from('monthly_targets')
-          .update({
-            target_points: target.target_points,
-            updated_at: new Date().toISOString(),
-            updated_by: currentEmployee?.id,
-          })
-          .eq('employee_id', target.employee_id)
-          .eq('month', currentMonth)
-          .eq('year', currentYear);
-
-        if (updateError) {
-          throw new Error(`Failed to update target for ${target.employee_name}`);
-        }
+      if (changedTargets.length === 0) {
+        return;
       }
+
+      const { error: updateError } = await supabase.rpc('update_monthly_targets_bulk', {
+        p_targets: changedTargets.map(({ employee_id, target_points }) => ({
+          employee_id,
+          target_points,
+        })),
+        p_month: currentMonth,
+        p_year: currentYear,
+        p_updated_at: new Date().toISOString(),
+      });
+
+      if (updateError) throw updateError;
 
       // Update original values to reflect saved state
       setTargets(prev =>
@@ -156,7 +165,8 @@ export default function TargetsPage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save targets');
+      console.error('Error saving monthly targets:', err);
+      setError('Failed to save targets. Please try again.');
     } finally {
       setSaving(false);
     }
