@@ -223,7 +223,9 @@ export default function EditTaskModal({
   return (
     <div 
       className="fixed inset-0 flex items-end sm:items-start justify-center sm:justify-end z-50 p-0 sm:pt-[20px] sm:pr-[40px] bg-black/60 backdrop-blur-xs"
-      onClick={onClose}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div 
         className="w-full sm:w-[385px] max-h-[85vh] sm:max-h-[92vh] overflow-y-auto rounded-t-[28px] sm:rounded-[25px] flex flex-col relative pointer-events-auto shadow-2xl animate-in slide-in-from-bottom sm:slide-in-from-top duration-200"
